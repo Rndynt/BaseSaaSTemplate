@@ -1,0 +1,274 @@
+# REPLIT AGENT — BUILD BASE PROJECT: NestJS + Drizzle (PostgreSQL) + Next.js (shadcn/ui, Tailwind) — Schema-per-Tenant Isolation (Replit, PATH-BASED)
+
+> Scope (base only): Auth (single registration/login flow), RBAC (GLOBAL & TENANT), Tenant management, Settings, Multi-tenant plumbing, and a mobile-first, responsive UI using shadcn/ui + Tailwind.  
+> Brand: MonoPoS (owner system).  
+> Tenancy: Schema-per-tenant (tenant_<slug>). Routing is PATH-BASED on a single Replit domain (no custom/wildcard subdomains).  
+> RBAC (GLOBAL / main app): superadmin, admin, tenant-owner.  
+> RBAC (TENANT scope): tenant-owner, tenant-admin.  
+> UX: One combined registration/login page on the main app path. Registration creates the tenant (owner + business data + business type + slug) and returns a redirectUrl to /t/<slug>/auth/callback?... Login checks memberships: if exactly one → return redirectUrl; if multiple → return a list for user selection.  
+> MANDATORY: Create IMPORT_FIRST.md at repo root; importers MUST read it first to complete setup and seeding smoothly.
+
+----------------------------------------------------------------
+0) NON-NEGOTIABLE CONSTRAINTS
+----------------------------------------------------------------
+- Replit project domain ONLY. Do NOT use custom or wildcard subdomains.  
+- Multi-tenancy MUST be PATH-BASED: /t/:slug/... across API and Web.  
+- No Express runtimes. The only backend server is NestJS in apps/api.  
+- All setup/seed steps MUST be idempotent.  
+- IMPORT_FIRST.md is the first document importers must follow.
+
+0.a) SAFETY CHECKS (MUST pass before building)
+- If any of these exist: folder server/, file server/index.ts, or dependency "express" in any package.json:
+  - Remove Express start scripts; rename server/ to server_old/ (or delete if allowed).
+  - Remove "express" and any "tsx server/index.ts" style commands from all package.json files.
+  - Ensure the root "dev" script runs Nest only (see Root scripts & Replit Run). If any Express start remains, FAIL with a clear error.
+- If folder "client/" exists:
+  - If it is a Next app, MOVE its contents to apps/web/ (create if missing) then DELETE client/.
+  - If unused, DELETE client/.
+- After cleanup:
+  - Ensure ONLY apps/api and apps/web exist as app roots (no duplicate root "web/"; no "server/"; no "client/").
+  - Ensure apps/api/src/main.ts and apps/api/src/app.module.ts exist.
+  - Ensure root "dev" script starts Nest (npm run api:dev) and not Express.
+
+----------------------------------------------------------------
+1) DELIVERABLES (WHAT TO BUILD)
+----------------------------------------------------------------
+1. Monorepo with:
+   - apps/api → NestJS + Drizzle ORM + drizzle-kit + PostgreSQL (schema-per-tenant via search_path).
+   - apps/web → Next.js 14 (App Router) + Tailwind CSS + shadcn/ui + zod; implements a single Register/Login page and a minimal Tenant Settings page.
+2. Public schema (main app): users, roles, permissions, role_permissions, user_roles, tenants, tenant_users, settings (system), tenant_catalog (slug↔schema).
+3. Tenant schema (minimal base): <tenant>.settings (key/value). No POS domain modules yet.
+4. Auth (JWT access/refresh, bcrypt) with PATH redirect to tenant context.
+5. RBAC split and enforced separately for GLOBAL vs TENANT scopes.
+6. Docs: IMPORT_FIRST.md, TENANCY.md, AUTH.md, RBAC.md, and minimal OpenAPI or Postman collection.
+
+----------------------------------------------------------------
+2) TECH & PACKAGES
+----------------------------------------------------------------
+API (apps/api):
+- @nestjs/common @nestjs/core @nestjs/platform-express @nestjs/config reflect-metadata rxjs
+- drizzle-orm drizzle-kit pg pg-pool
+- bcrypt jsonwebtoken cookie-parser
+- zod class-validator class-transformer
+- typescript ts-node ts-node-dev @nestjs/cli
+
+WEB (apps/web):
+- next react react-dom
+- tailwindcss postcss autoprefixer
+- @radix-ui/react-* (as needed by shadcn/ui)
+- zod react-hook-form @hookform/resolvers
+- class-variance-authority clsx tailwind-merge
+- shadcn/ui (init and add components)
+
+Root scripts (npm or pnpm OK) — root package.json MUST contain:
+- "api:dev": "npm --prefix apps/api run dev"
+- "api:db:generate": "npm --prefix apps/api run db:generate"
+- "api:db:push": "npm --prefix apps/api run db:push"
+- "api:setup": "npm --prefix apps/api run setup"
+- "web:dev": "npm --prefix apps/web run dev"
+- "dev": "npm run api:dev"   ← Replit Run uses this
+
+apps/api/package.json MUST contain:
+- "dev": "ts-node-dev --respawn --transpile-only src/main.ts"
+- "db:generate": "drizzle-kit generate"
+- "db:push": "drizzle-kit push"
+- "setup": "node ./scripts/setup.js"
+- "seed:public": "ts-node src/seed/seed-public.ts"
+- "seed:tenant": "ts-node src/seed/seed-tenant.ts --tenant=$TENANT"
+
+----------------------------------------------------------------
+3) TARGET STRUCTURE (FINAL)
+----------------------------------------------------------------
+apps/
+  api/
+    src/
+      main.ts
+      app.module.ts
+      config/
+      db/              (drizzle db provider — request-scoped)
+      middleware/      (tenant resolver — path-based)
+      auth/
+      rbac/
+      tenants/
+      settings/
+      seed/
+    drizzle.config.ts
+    package.json
+  web/
+    app/
+      auth/page.tsx                          (single login/register)
+      t/[slug]/tenant/settings/page.tsx      (tenant settings)
+    components/                              (shadcn/ui components)
+    package.json
+docs/
+  AUTH.md
+  RBAC.md
+  TENANCY.md
+IMPORT_FIRST.md
+package.json  (root)
+
+Remove any old server/ or duplicate client/ or root-level web/ folders. Keep ONLY apps/api and apps/web.
+
+----------------------------------------------------------------
+4) ARCHITECTURE (DOCUMENT IN TENANCY.md)
+----------------------------------------------------------------
+- Public paths (no /t/...) use the public schema only.
+- Tenant paths are prefixed: /t/<slug>/...
+  - For tenant requests: open a transaction and SET LOCAL search_path TO tenant_<slug>, public.
+- Implement a TenantResolver (middleware) that parses req.path to set a request-scoped TenantContext.
+- Never hardcode schema names; rely on search_path.
+
+----------------------------------------------------------------
+5) DATA MODEL (BASE)
+----------------------------------------------------------------
+Public schema
+- users: id, email(unique), password_hash, name, is_active, created_at, updated_at
+- roles: id, name('superadmin'|'admin'|'tenant-owner'), scope('global'), created_at
+- permissions: include manage_tenants, manage_roles, manage_users, view_settings, edit_settings
+- role_permissions, user_roles (GLOBAL)
+- tenants: id, name, slug, business_type(enum), status, created_at
+- tenant_users: id, tenant_id, user_id, role('tenant-owner'|'tenant-admin'), is_owner(bool), created_at
+- settings (system key/value)
+- tenant_catalog: tenant_id, schema_name (e.g., tenant_tenant1)
+
+Tenant schema (per tenant)
+- <tenant>.settings (key, value, updated_at)
+
+Seed two example tenants: tenant-1 (cafe) and tenant-2 (restaurant), each with an owner.
+
+----------------------------------------------------------------
+6) AUTH & SINGLE-PAGE FLOW (DOCUMENT IN AUTH.md)
+----------------------------------------------------------------
+Public endpoints (no /t/...):
+- POST /auth/register-tenant
+  Input:
+    owner: { name, email, password }
+    business: { name, business_type, slug }
+  Flow:
+    1) Create owner user (unique email)
+    2) Create tenant (unique slug)
+    3) Create schema tenant_<slug> + bootstrap tenant DDL + seed tenant settings
+    4) Link owner in tenant_users (role tenant-owner, is_owner=true)
+    5) Issue JWT pair; return { redirectUrl: "${BASE_URL}/t/<slug>/auth/callback?token=<access>" }
+- POST /auth/login → if one membership: return redirectUrl; else return memberships array
+- POST /auth/refresh, POST /auth/logout, GET /auth/me
+
+Tenant endpoints (PATH-BASED):
+- POST /t/:slug/auth/callback → verify token from main app and set tenant session
+- GET /t/:slug/tenant/settings, PUT /t/:slug/tenant/settings → tenant role guard
+
+JWT payload: always userId; in tenant context also tenantId and slug.
+
+----------------------------------------------------------------
+7) RBAC MODEL (DOCUMENT IN RBAC.md)
+----------------------------------------------------------------
+GLOBAL (main app): roles superadmin, admin, tenant-owner
+- superadmin: full global
+- admin: manage users/settings subset
+- tenant-owner (GLOBAL): can manage their own tenant in main app (profile, invite users)
+
+TENANT (inside /t/:slug): roles tenant-owner, tenant-admin
+- tenant-owner: full within tenant
+- tenant-admin: limited (non-sensitive settings, limited user management)
+
+Enforcement:
+- GlobalRoleGuard checks user_roles (scope=global); policies ensure a GLOBAL tenant-owner only mutates their tenant.
+- TenantRoleGuard checks tenant_users.role for the active tenant (from slug).
+- Reject tenant endpoints when not in tenant context.
+
+----------------------------------------------------------------
+8) UI/UX (apps/web) — MOBILE-FIRST, shadcn/ui + Tailwind
+----------------------------------------------------------------
+Setup
+- Initialize Tailwind and shadcn/ui; add components: Button, Input, Label, Card, Tabs, Form, Select, Toast, Dialog or Sheet, Separator, Skeleton, Tooltip.
+
+Pages & components
+- /auth (main app) — Single combined page with Tabs:
+  - Login tab: Email, Password, Sign in
+  - Register Tenant tab: Owner (Name, Email, Password) + Business (Name, Business Type select, Slug)
+  - Validation: zod + react-hook-form
+  - Mobile-first: single column, touch targets ≥44px, spacing py-3 px-4, no horizontal scroll at 320px
+  - States: loading skeleton, disabled submit during request, inline errors, Toast success/failure
+  - On login result:
+    - If 1 membership → show “Continue” using redirectUrl
+    - If multiple → open Dialog/Sheet listing tenants (slug + business type)
+- /t/[slug]/tenant/settings (tenant):
+  - Simple Card form (key/value), Save button; sticky top bar; Sign out
+
+Web env (apps/web/.env.local):
+- NEXT_PUBLIC_API_URL → API base URL (Replit URL)
+- NEXT_PUBLIC_BASE_URL → same (for building redirectUrl)
+
+----------------------------------------------------------------
+9) DRIZZLE & TENANCY PLUMBING (API)
+----------------------------------------------------------------
+- Request-scoped DB handle bound to a single PG client per request.
+- Tenant requests: start transaction → SET LOCAL search_path TO tenant_<slug>, public → run queries → commit.
+- Release client on response end.
+- Avoid schema literals in queries.
+
+----------------------------------------------------------------
+10) SEEDING & IMPORT-FIRST WORKFLOW (MANDATORY)
+----------------------------------------------------------------
+Create IMPORT_FIRST.md at repo root with exact steps:
+
+1) Copy .env.example → .env and fill:
+   DATABASE_URL=postgres://user:pass@host:5432/monopos
+   BASE_URL=https://<your-repl-name>.<your-username>.repl.co
+   JWT_SECRET, JWT_EXPIRES_IN=15m, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN=7d
+   SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD
+   Optional AUTO_TENANTS=tenant-1:cafe,tenant-2:restaurant
+   Optional owners: OWNER_EMAIL_tenant-1=owner1@demo.local, OWNER_EMAIL_tenant-2=owner2@demo.local
+2) npm install
+3) npm run api:db:generate && npm run api:db:push
+4) npm run api:setup   (idempotent: seeds global roles/permissions/superadmin; creates & seeds tenants from AUTO_TENANTS)
+5) npm run dev         (starts API). Optional second shell: npm run web:dev
+6) Sanity checks (replace ${BASE_URL}):
+   - Register tenant → POST ${BASE_URL}/auth/register-tenant  → expect { redirectUrl: "${BASE_URL}/t/tenant-1/auth/callback?token=..." }
+   - Login (single membership) → returns redirectUrl
+   - Tenant settings → GET ${BASE_URL}/t/tenant-1/tenant/settings (with bearer token)
+7) Troubleshooting: Postgres auth/SSL, ports, missing envs, ensure NO Express server is running.
+
+----------------------------------------------------------------
+11) API MINIMAL & ACCEPTANCE CRITERIA
+----------------------------------------------------------------
+Public:
+- POST /auth/register-tenant
+- POST /auth/login
+- POST /auth/refresh, POST /auth/logout, GET /auth/me
+- POST /tenants, GET /tenants, POST /tenants/:id/users (role-guarded)
+- GET /settings, PUT /settings (global)
+
+Tenant (PATH):
+- POST /t/:slug/auth/callback
+- GET /t/:slug/tenant/settings, PUT /t/:slug/tenant/settings (tenant role-guarded)
+
+Web (apps/web):
+- /auth renders mobile-first register/login with shadcn/ui; visible validation & loading; no horizontal scroll at 320px; keyboard accessible
+- Multi-membership flow shows a Dialog/Sheet to select tenant
+- /t/[slug]/tenant/settings is responsive and uses shadcn/ui components
+
+DONE WHEN:
+1) Registration returns a working PATH-based redirectUrl; tenant schema exists and is bootstrapped.
+2) Login returns redirect for single membership or a list for multiple.
+3) Tenant Settings endpoints enforce roles correctly and persist in tenant schema.
+4) Another Replit Agent can follow IMPORT_FIRST.md end-to-end (including seeding) without manual fixes.
+5) UI meets mobile-first responsiveness and basic a11y.
+
+----------------------------------------------------------------
+12) QUALITY GATES & DOCS
+----------------------------------------------------------------
+- ESLint + Prettier configured
+- Consistent error shape { code, message, details }
+- Minimal OpenAPI/Swagger or Postman collection
+- Required docs: IMPORT_FIRST.md, TENANCY.md, AUTH.md, RBAC.md
+- No duplicate UI folders (only apps/web)
+- Drizzle config located in apps/api; DB scripts run correctly from root
+
+----------------------------------------------------------------
+13) OUT OF SCOPE (NOW)
+----------------------------------------------------------------
+- POS domain modules (catalog, inventory, sales), printing, realtime sockets, payment gateways
+- Full dashboard UI beyond the specified pages
+
+If any ambiguity arises, choose the safest, maintainable default, document it in TENANCY.md, and keep setup/seed idempotent so imports remain smooth.
