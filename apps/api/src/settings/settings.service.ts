@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../db/database.service';
 import { eq } from 'drizzle-orm';
-import { settings } from '../../../shared/schema';
+import { settings } from '../schema';
 
 @Injectable()
 export class SettingsService {

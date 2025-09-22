@@ -4,6 +4,7 @@
   "description": "MonoPoS NestJS API",
   "author": "",
   "private": true,
+  "type": "commonjs",
   "license": "MIT",
   "scripts": {
     "build": "nest build",

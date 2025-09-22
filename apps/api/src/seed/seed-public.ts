@@ -1,8 +1,8 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
-import * as schema from '../../../shared/schema';
-import { users, roles, permissions, rolePermissions, userRoles, settings } from '../../../shared/schema';
+import * as schema from '../schema';
+import { users, roles, permissions, rolePermissions, userRoles, settings } from '../schema';
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,

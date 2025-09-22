@@ -6,7 +6,7 @@ import { RegisterTenantDto } from './dto/register-tenant.dto';
 import { LoginDto } from './dto/login.dto';
 import * as bcrypt from 'bcrypt';
 import { eq, and } from 'drizzle-orm';
-import { users, tenants, tenantUsers, tenantCatalog } from '../../../shared/schema';
+import { users, tenants, tenantUsers, tenantCatalog } from '../schema';
 
 @Injectable()
 export class AuthService {

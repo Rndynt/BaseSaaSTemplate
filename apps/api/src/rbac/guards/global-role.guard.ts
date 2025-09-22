@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { DatabaseService } from '../../db/database.service';
 import { eq, and } from 'drizzle-orm';
-import { userRoles, roles } from '../../../../shared/schema';
+import { userRoles, roles } from '../../schema';
 
 @Injectable()
 export class GlobalRoleGuard implements CanActivate {

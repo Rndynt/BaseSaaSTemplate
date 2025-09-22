@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-import * as cookieParser from 'cookie-parser';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -25,8 +25,8 @@ async function bootstrap() {
   // Global prefix
   app.setGlobalPrefix('api');
 
-  // Always bind to 0.0.0.0 for Replit
-  const port = process.env.PORT || 8000;
+  // Always bind to 0.0.0.0 for Replit - port 5000 for Replit proxy
+  const port = process.env.PORT || 5000;
   await app.listen(port, '0.0.0.0');
   
   console.log(`🚀 NestJS API running on port ${port}`);

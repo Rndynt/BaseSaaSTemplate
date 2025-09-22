@@ -2,7 +2,7 @@ import { Injectable, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import * as schema from '../../../shared/schema';
+import * as schema from '../schema';
 
 @Injectable({ scope: Scope.REQUEST })
 export class DatabaseService {

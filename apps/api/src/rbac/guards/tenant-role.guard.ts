@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { DatabaseService } from '../../db/database.service';
 import { eq, and } from 'drizzle-orm';
-import { tenantUsers, tenants } from '../../../../shared/schema';
+import { tenantUsers, tenants } from '../../schema';
 import { TenantRequest } from '../../middleware/tenant-context.middleware';
 
 @Injectable()
