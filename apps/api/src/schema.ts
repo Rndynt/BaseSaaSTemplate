@@ -2,6 +2,8 @@
 // This file re-exports the shared schema with proper CommonJS compatibility
 
 import { sql, relations } from "drizzle-orm";
+// Re-export drizzle functions that are needed by seed scripts
+export { eq, and, or } from "drizzle-orm";
 import { 
   pgTable, 
   text, 
@@ -52,7 +54,7 @@ export const users = pgTable("users", {
 
 export const roles = pgTable("roles", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-  name: globalRoleEnum("name").notNull(),
+  name: text("name").notNull(),
   scope: text("scope").notNull().default("global"),
   createdAt: timestamp("created_at").defaultNow(),
 });
